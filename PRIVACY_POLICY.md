@@ -25,5 +25,5 @@ SnapyShock is a developer tool not directed at children under 13 (or 16 where ap
 
 ## 6. Updates & Contact
 We may update this Privacy Policy as SnapyShock evolves. Updates will be published in our repository:
-- **GitHub:** https://github.com/BlowMyKindAway/SnappyShock
-- **Support / Discord:** https://discord.gg/3fb9Q7ucSN
+- **GitHub:** https://github.com/BlowMyKindAway/SnapyShock
+- **Support / Discord:** https://discord.gg/7z3y2Tpey4

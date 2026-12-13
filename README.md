@@ -3,9 +3,9 @@
   <h1>SnapyShock</h1>
   <p><strong>Run agent work. Keep control. Ship from anywhere.</strong></p>
 
-  [![GitHub stars](https://img.shields.io/github/stars/BlowMyKindAway/SnappyShock?style=flat&labelColor=100F0F&color=66800B)](https://github.com/BlowMyKindAway/SnappyShock/stargazers)
-  [![GitHub release](https://img.shields.io/github/v/release/BlowMyKindAway/SnappyShock?style=flat&labelColor=100F0F&color=205EA6)](https://github.com/BlowMyKindAway/SnappyShock/releases/latest)
-  [![Discord](https://img.shields.io/badge/Discord-join.svg?style=flat&labelColor=100F0F&color=8B7EC8&logo=discord&logoColor=FFFCF0)](https://discord.gg/3fb9Q7ucSN)
+  [![GitHub stars](https://img.shields.io/github/stars/BlowMyKindAway/SnappyShock?style=flat&labelColor=100F0F&color=66800B)](https://github.com/BlowMyKindAway/SnapyShock/stargazers)
+  [![GitHub release](https://img.shields.io/github/v/release/BlowMyKindAway/SnappyShock?style=flat&labelColor=100F0F&color=205EA6)](https://github.com/BlowMyKindAway/SnapyShock/releases/latest)
+  [![Discord](https://img.shields.io/badge/Discord-join.svg?style=flat&labelColor=100F0F&color=8B7EC8&logo=discord&logoColor=FFFCF0)](https://discord.gg/7z3y2Tpey4)
   [![License: MIT](https://img.shields.io/badge/License-MIT-black?style=flat&labelColor=100F0F&color=555555)](LICENSE)
 </div>
 
@@ -34,7 +34,7 @@
 ## Quick Start
 
 ### Windows / Desktop Installer
-Download the latest installer from [GitHub Releases](https://github.com/BlowMyKindAway/SnappyShock/releases/latest), or build locally:
+Download the latest installer from [GitHub Releases](https://github.com/BlowMyKindAway/SnapyShock/releases/latest), or build locally:
 
 ```bash
 bun run electron:build
@@ -65,8 +65,8 @@ Then open `http://127.0.0.1:3000` → **Settings → External Tunnel → Start t
 
 ## Links & Legal
 
-- **GitHub:** [BlowMyKindAway/SnappyShock](https://github.com/BlowMyKindAway/SnappyShock)
-- **Discord:** [Join SnapyShock Community](https://discord.gg/3fb9Q7ucSN)
+- **GitHub:** [BlowMyKindAway/SnappyShock](https://github.com/BlowMyKindAway/SnapyShock)
+- **Discord:** [Join SnapyShock Community](https://discord.gg/7z3y2Tpey4)
 - **Privacy Policy:** [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
 - **Terms of Service:** [TERMS_OF_SERVICE.md](TERMS_OF_SERVICE.md)
 

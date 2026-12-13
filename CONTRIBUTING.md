@@ -4,7 +4,7 @@ Thank you for contributing to **SnapyShock**!
 
 ## Getting Started
 
-1. Fork [BlowMyKindAway/SnappyShock](https://github.com/BlowMyKindAway/SnappyShock)
+1. Fork [BlowMyKindAway/SnappyShock](https://github.com/BlowMyKindAway/SnapyShock)
 2. Install dependencies:
    ```bash
    pnpm install
@@ -17,8 +17,8 @@ Thank you for contributing to **SnapyShock**!
 
 ## Reporting Bugs & Feature Requests
 
-- **Bug Reports & Features:** Open an issue at [GitHub Issues](https://github.com/BlowMyKindAway/SnappyShock/issues/new/choose)
-- **Community & Support:** Join our [Discord](https://discord.gg/3fb9Q7ucSN)
+- **Bug Reports & Features:** Open an issue at [GitHub Issues](https://github.com/BlowMyKindAway/SnapyShock/issues/new/choose)
+- **Community & Support:** Join our [Discord](https://discord.gg/7z3y2Tpey4)
 
 ## Pull Requests
 

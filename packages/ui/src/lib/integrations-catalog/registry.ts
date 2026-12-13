@@ -81,7 +81,7 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
     detailsKey: 'integrationsCatalog.entry.snapyshock-image-studio.details',
     categories: ['snapyshock', 'ai'],
     icon: 'image',
-    homepage: 'https://github.com/BlowMyKindAway/SnappyShock',
+    homepage: 'https://github.com/BlowMyKindAway/SnapyShock',
     status: 'stable',
     inputs: [
       {
@@ -125,7 +125,7 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
     detailsKey: 'integrationsCatalog.entry.windows-desktop.details',
     categories: ['snapyshock', 'ai'],
     icon: 'computer',
-    homepage: 'https://github.com/BlowMyKindAway/SnappyShock',
+    homepage: 'https://github.com/BlowMyKindAway/SnapyShock',
     status: 'stable',
     components: [
       {

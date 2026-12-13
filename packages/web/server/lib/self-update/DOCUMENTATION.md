@@ -41,9 +41,10 @@ within a ten-minute overall deadline.
 
 - `registerSnapyShockRoutes(app, dependencies)`: registers SnapyShock endpoints:
   - `GET /api/snapyshock/update-check`
-    - A server installed from npm follows the update channel picked in
-      Settings → About (`serverUpdateChannel` in `settings.json`; without a
-      pick, Canary for a Canary build and Stable otherwise). On Canary the
+    - A server installed from npm follows `serverUpdateChannel` in
+      `settings.json` (without a value, Canary for a Canary build and Stable
+      otherwise). Settings → About has no channel picker, so nothing in the app
+      writes it; a value stored before the picker was removed still applies. On Canary the
       target is the `canary` npm dist-tag, published nightly by
       `.github/workflows/canary.yml`; Stable from a Canary build offers the
       `latest` dist-tag even though it is older, which is the way back. Both

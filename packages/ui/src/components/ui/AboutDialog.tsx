@@ -204,7 +204,7 @@ export const AboutDialog: React.FC<AboutDialogProps> = ({
           <div className="flex flex-col items-center gap-2 pt-2">
             <div className="flex items-center justify-center gap-4">
               <a
-                href="https://github.com/BlowMyKindAway/SnappyShock"
+                href="https://github.com/BlowMyKindAway/SnapyShock"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-1.5 typography-meta text-muted-foreground hover:text-foreground transition-colors"
@@ -213,7 +213,7 @@ export const AboutDialog: React.FC<AboutDialogProps> = ({
                 <span>GitHub</span>
               </a>
               <a
-                href="https://discord.gg/3fb9Q7ucSN"
+                href="https://discord.gg/7z3y2Tpey4"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-1.5 typography-meta text-muted-foreground hover:text-foreground transition-colors"

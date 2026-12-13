@@ -18,5 +18,5 @@ SnapyShock itself is free and open-source. Any optional third-party services or 
 THE APPLICATION IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF THE APPLICATION.
 
 ## 6. Contact
-- **GitHub:** https://github.com/BlowMyKindAway/SnappyShock
-- **Support / Discord:** https://discord.gg/3fb9Q7ucSN
+- **GitHub:** https://github.com/BlowMyKindAway/SnapyShock
+- **Support / Discord:** https://discord.gg/7z3y2Tpey4

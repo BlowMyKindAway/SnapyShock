@@ -12,10 +12,8 @@ import snapyshockLogo from '@/assets/snapyshock-logo.png';
 import { Icon } from "@/components/icon/Icon";
 import { Spinner } from '@/components/ui/spinner';
 import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
-import { getDesktopUpdateChannel, setDesktopUpdateChannel } from '@/lib/desktop';
-import { formatCanaryBuild, parseCanaryVersion, type UpdateChannel } from '@/lib/updateChannel';
+import { formatCanaryBuild, parseCanaryVersion } from '@/lib/updateChannel';
 import { runtimeFetch } from '@/lib/runtime-fetch';
-import { loadDesktopSettings, updateDesktopSettings } from '@/lib/persistence';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { reloadOpenCodeConfiguration } from '@/stores/useAgentsStore';
 import { fetchOpenCodeUpgradeStatus, runOpenCodeUpgrade, type OpenCodeUpgradeStatus } from '@/components/update/openCodeUpgrade';
@@ -28,22 +26,15 @@ import { AboutReleaseNotes } from './AboutReleaseNotes';
 import { AboutUpdateBanners } from './AboutUpdateBanners';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import {
-  SettingsChipGroup,
   SettingsSection,
   SettingsFieldRow,
   SETTINGS_BRAND_TITLE_CLASS,
 } from '@/components/sections/shared/SettingsSection';
 
-const GITHUB_URL = 'https://github.com/BlowMyKindAway/SnappyShock';
-const DISCORD_URL = 'https://discord.gg/3fb9Q7ucSN';
+const GITHUB_URL = 'https://github.com/BlowMyKindAway/SnapyShock';
+const DISCORD_URL = 'https://discord.gg/7z3y2Tpey4';
 
 const MIN_CHECKING_DURATION = 800;
-
-const loadServerUpdateChannel = async (serverVersion: string): Promise<UpdateChannel | null> => {
-  const settings = await loadDesktopSettings();
-  if (!settings) return null;
-  return settings.serverUpdateChannel ?? (parseCanaryVersion(serverVersion) ? 'canary' : 'stable');
-};
 
 type ConnectedServerUpdate = {
   info: UpdateInfo | null;
@@ -253,20 +244,6 @@ export const AboutSettings: React.FC<AboutSettingsProps> = ({ initialUpdateDialo
   );
 
   const isDesktopApp = updateStore.runtimeType === 'desktop';
-  const [isWebServer, setIsWebServer] = React.useState(false);
-  const isNpmServer = updateStore.runtimeType === 'web' && isWebServer && openChamberVersion !== null;
-  const [updateChannel, setUpdateChannel] = React.useState<UpdateChannel | null>(null);
-  React.useEffect(() => {
-    if (!isDesktopApp && !isNpmServer) return;
-    let cancelled = false;
-    const load = isDesktopApp ? getDesktopUpdateChannel() : loadServerUpdateChannel(openChamberVersion ?? '');
-    void load.then((channel) => {
-      if (!cancelled) setUpdateChannel(channel);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isDesktopApp, isNpmServer, openChamberVersion]);
   const openCode = useOpenCodeUpgrade(t('opencodeUpdate.toast.failed.description'));
   const openCodeVersion = openCode.status?.currentVersion ?? null;
   const openCodeUpdateVersion = openCode.phase.kind === 'installed' ? null : openCode.status?.availableVersion ?? null;
@@ -300,33 +277,6 @@ export const AboutSettings: React.FC<AboutSettingsProps> = ({ initialUpdateDialo
       })}
     </Button>
   ) : null;
-
-  const chooseUpdateChannel = async (channel: UpdateChannel) => {
-    if (channel === updateChannel) return;
-    const previous = updateChannel;
-    setUpdateChannel(channel);
-    const stored = isDesktopApp
-      ? await setDesktopUpdateChannel(channel) === channel
-      : (await updateDesktopSettings({ serverUpdateChannel: channel })).ok;
-    if (!stored) {
-      setUpdateChannel(previous);
-      toast.error(t('settings.snapyshock.about.toast.updateChannelNotSaved'));
-      return;
-    }
-    void update.checkForUpdates();
-  };
-  const updateChannelControl = updateChannel && (
-    <SettingsChipGroup
-      value={updateChannel}
-      onChange={(channel) => void chooseUpdateChannel(channel)}
-      aria-label={t('settings.snapyshock.about.field.updateChannel')}
-      className="flex-nowrap"
-      options={[
-        { value: 'stable', label: t('settings.snapyshock.about.option.updateChannel.stable') },
-        { value: 'canary', label: t('settings.snapyshock.about.option.updateChannel.canary'), selectedClassName: 'bg-[var(--brand-canary)] text-[var(--brand-canary-foreground)] hover:bg-[var(--brand-canary)] hover:text-[var(--brand-canary-foreground)]' },
-      ]}
-    />
-  );
 
   const checkAll = () => {
     void update.checkForUpdates();
@@ -495,14 +445,11 @@ export const AboutSettings: React.FC<AboutSettingsProps> = ({ initialUpdateDialo
           headers: { Accept: 'application/json' },
         });
         if (!response.ok) return;
-        const data = await response.json().catch(() => null) as { snapyshockVersion?: unknown; runtime?: unknown } | null;
+        const data = await response.json().catch(() => null) as { snapyshockVersion?: unknown } | null;
         const version = typeof data?.snapyshockVersion === 'string' && data.snapyshockVersion.trim().length > 0
           ? data.snapyshockVersion.trim()
           : null;
-        if (!cancelled) {
-          setSnapyShockVersion(version);
-          setIsWebServer(data?.runtime === 'web');
-        }
+        if (!cancelled) setSnapyShockVersion(version);
       } catch {
         if (!cancelled) setSnapyShockVersion(null);
       }
@@ -573,8 +520,6 @@ export const AboutSettings: React.FC<AboutSettingsProps> = ({ initialUpdateDialo
           </div>
           <InstanceServiceUrls />
         </div>
-
-        {updateChannelControl && <div className="flex justify-center">{updateChannelControl}</div>}
 
         <div className="flex justify-center">
           {!update.available && !update.error && (
@@ -773,12 +718,7 @@ export const AboutSettings: React.FC<AboutSettingsProps> = ({ initialUpdateDialo
               {openChamberStatus}
             </SettingsFieldRow>
           )}
-          <SettingsFieldRow
-            label={t('settings.snapyshock.about.field.updateChannel')}
-            info={updateChannelControl ? t('settings.snapyshock.about.field.updateChannelHint') : undefined}
-            {...valueRow}
-          >
-            {updateChannelControl}
+          <SettingsFieldRow label={t('settings.snapyshock.about.field.updateChannel')} {...valueRow}>
             <Button size="sm" variant="ghost" onClick={checkAll} disabled={isChecking}>
               <Icon name="refresh" className="size-4" />
               {t('settings.snapyshock.about.actions.checkForUpdates')}

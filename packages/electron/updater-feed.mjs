@@ -8,7 +8,7 @@ export const PRODUCTION_UPDATER_FEED = Object.freeze({
 
 export const CANARY_UPDATER_FEED = Object.freeze({
   provider: 'generic',
-  url: 'https://github.com/BlowMyKindAway/SnappyShock/releases/download/canary/',
+  url: 'https://github.com/BlowMyKindAway/SnapyShock/releases/download/canary/',
 });
 
 export const isUpdateChannel = (value) => value === 'stable' || value === 'canary';

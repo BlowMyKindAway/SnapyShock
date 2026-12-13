@@ -18,8 +18,8 @@ export type CatalogExtensionLogo =
 
 export const EXCALIDRAW_EXTENSION: CatalogExtensionDefinition = {
   guestId: 'excalidraw',
-  gitUrl: 'https://github.com/snapyshock/snapyshock-excalidraw',
-  homepage: 'https://github.com/snapyshock/snapyshock-excalidraw',
+  gitUrl: 'https://github.com/openchamber/openchamber-excalidraw',
+  homepage: 'https://github.com/openchamber/openchamber-excalidraw',
   nameKey: 'settings.integrations.extensionCatalog.excalidraw.name',
   descriptionKey: 'settings.integrations.extensionCatalog.excalidraw.description',
   logo: { kind: 'file-type', fileName: 'drawing.excalidraw' },
@@ -27,8 +27,8 @@ export const EXCALIDRAW_EXTENSION: CatalogExtensionDefinition = {
 
 export const RESOURCE_MONITOR_EXTENSION: CatalogExtensionDefinition = {
   guestId: 'resource-monitor',
-  gitUrl: 'https://github.com/snapyshock/snapyshock-resource-monitor',
-  homepage: 'https://github.com/snapyshock/snapyshock-resource-monitor',
+  gitUrl: 'https://github.com/openchamber/openchamber-resource-monitor',
+  homepage: 'https://github.com/openchamber/openchamber-resource-monitor',
   nameKey: 'settings.integrations.extensionCatalog.resourceMonitor.name',
   descriptionKey: 'settings.integrations.extensionCatalog.resourceMonitor.description',
   logo: { kind: 'icon', name: 'pulse' },
