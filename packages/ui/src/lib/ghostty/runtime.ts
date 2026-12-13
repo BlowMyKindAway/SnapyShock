@@ -20,14 +20,46 @@ const textDecoder = new TextDecoder();
 
 const ghosttyWasmUrl = new URL('./vendor/ghostty-vt.wasm', import.meta.url);
 
-const WRITE_PTY_TRAMPOLINE = Uint8Array.from([
-  0, 97, 115, 109, 1, 0, 0, 0, 1, 8, 1, 96, 4, 127, 127, 127, 127, 0, 2, 29, 1, 3, 101, 110, 118,
-  21, 111, 112, 101, 110, 99, 104, 97, 109, 98, 101, 114, 95, 119, 114, 105, 116, 101, 95, 112,
-  116, 121, 0, 0, 3, 2, 1, 0, 5, 3, 1, 0, 16, 6, 9, 1, 127, 1, 65, 128, 128, 192, 0, 11, 7, 30, 2,
-  6, 109, 101, 109, 111, 114, 121, 2, 0, 17, 103, 104, 111, 115, 116, 116, 121, 95, 119, 114,
-  105, 116, 101, 95, 112, 116, 121, 0, 1, 10, 18, 1, 16, 0, 32, 0, 32, 1, 32, 2, 32, 3, 16, 128,
-  128, 128, 128, 0, 11,
-]);
+const WRITE_PTY_IMPORT = 'snapyshock_write_pty';
+
+function leb128(value: number): number[] {
+  const bytes: number[] = [];
+  let rest = value;
+  do {
+    let byte = rest & 0x7f;
+    rest >>>= 7;
+    if (rest !== 0) byte |= 0x80;
+    bytes.push(byte);
+  } while (rest !== 0);
+  return bytes;
+}
+
+function wasmSection(id: number, payload: number[]): number[] {
+  return [id, ...leb128(payload.length), ...payload];
+}
+
+function wasmUtf8(text: string): number[] {
+  return [...new TextEncoder().encode(text)];
+}
+
+// The trampoline module adapts libghostty-vt's four-argument C callback to the
+// host write function, and its import name is baked into the binary. Building
+// the bytes from WRITE_PTY_IMPORT keeps that name equal to the key the host
+// provides; a hand-written array silently drifted from it once.
+function buildWritePtyTrampoline(): Uint8Array {
+  const importName = wasmUtf8(WRITE_PTY_IMPORT);
+  const exportName = wasmUtf8('ghostty_write_pty');
+  return Uint8Array.from([
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+    ...wasmSection(1, [0x01, 0x60, 0x04, 0x7f, 0x7f, 0x7f, 0x7f, 0x00]),
+    ...wasmSection(2, [0x01, ...leb128(3), ...wasmUtf8('env'), ...leb128(importName.length), ...importName, 0x00, 0x00]),
+    ...wasmSection(3, [0x01, 0x00]),
+    ...wasmSection(5, [0x01, 0x00, 0x10]),
+    ...wasmSection(6, [0x01, 0x7f, 0x01, 0x41, 0x80, 0x80, 0xc0, 0x00, 0x0b]),
+    ...wasmSection(7, [...leb128(2), ...leb128(6), ...wasmUtf8('memory'), 0x02, 0x00, ...leb128(exportName.length), ...exportName, 0x00, 0x01]),
+    ...wasmSection(10, [0x01, 0x10, 0x00, 0x20, 0x00, 0x20, 0x01, 0x20, 0x02, 0x20, 0x03, 0x10, 0x80, 0x80, 0x80, 0x80, 0x00, 0x0b]),
+  ]);
+}
 
 export class GhosttyRuntime {
   readonly memory: WebAssembly.Memory;
@@ -201,9 +233,9 @@ export class GhosttyRuntime {
   }
 
   private async installWritePtyTrampoline(): Promise<void> {
-    const result = await WebAssembly.instantiate(WRITE_PTY_TRAMPOLINE, {
+    const result = await WebAssembly.instantiate(buildWritePtyTrampoline(), {
       env: {
-        snapyshock_write_pty: (_terminal: number, userdata: number, pointer: number, length: number) => {
+        [WRITE_PTY_IMPORT]: (_terminal: number, userdata: number, pointer: number, length: number) => {
           const writer = this.ptyWriters.get(userdata);
           if (!writer || length === 0) return;
           writer(textDecoder.decode(new Uint8Array(this.memory.buffer, pointer, length)));
