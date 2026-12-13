@@ -46,7 +46,7 @@ function wasmUtf8(text: string): number[] {
 // host write function, and its import name is baked into the binary. Building
 // the bytes from WRITE_PTY_IMPORT keeps that name equal to the key the host
 // provides; a hand-written array silently drifted from it once.
-function buildWritePtyTrampoline(): Uint8Array {
+function buildWritePtyTrampoline(): Uint8Array<ArrayBuffer> {
   const importName = wasmUtf8(WRITE_PTY_IMPORT);
   const exportName = wasmUtf8('ghostty_write_pty');
   return Uint8Array.from([
@@ -233,7 +233,8 @@ export class GhosttyRuntime {
   }
 
   private async installWritePtyTrampoline(): Promise<void> {
-    const result = await WebAssembly.instantiate(buildWritePtyTrampoline(), {
+    const moduleBytes: BufferSource = buildWritePtyTrampoline();
+    const result = await WebAssembly.instantiate(moduleBytes, {
       env: {
         [WRITE_PTY_IMPORT]: (_terminal: number, userdata: number, pointer: number, length: number) => {
           const writer = this.ptyWriters.get(userdata);
