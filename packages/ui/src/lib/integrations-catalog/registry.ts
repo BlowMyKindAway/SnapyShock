@@ -2334,6 +2334,21 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
     ],
   },
   {
+    id: 'rea',
+    name: 'REA',
+    publisher: 'morluto',
+    verified: false,
+    descriptionKey: 'integrationsCatalog.entry.rea.description',
+    detailsKey: 'integrationsCatalog.entry.rea.details',
+    categories: ['code', 'quality'],
+    icon: 'file-search',
+    homepage: 'https://github.com/morluto/rea',
+    status: 'beta',
+    components: [
+      { kind: 'mcp', auth: 'none', local: { command: ['npx', '-y', 'rea-agents@latest', 'mcp'], timeoutMs: LOCAL_TIMEOUT_MS, requires: ['node'] } },
+    ],
+  },
+  {
     id: 'azure-devops',
     name: 'Azure DevOps',
     publisher: 'Microsoft',

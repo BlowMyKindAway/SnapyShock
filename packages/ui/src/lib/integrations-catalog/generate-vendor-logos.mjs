@@ -74,6 +74,7 @@ const LOGOS = {
   qovery: 'https://www.qovery.com/favicon.svg',
   ramp: 'https://ramp.com/apple-touch-icon.png',
   'resource-monitor': 'https://github.com/snapyshock.png?size=256',
+  rea: 'https://raw.githubusercontent.com/morluto/rea/main/docs/assets/rea-logo.png',
   'read-ai': 'https://cdn.prod.website-files.com/614e5e239ea0f25fe5b6a797/615f71de842b191ea061fda6_ReadLogomark_256x256.png',
   readwise: 'https://github.com/readwiseio.png?size=256',
   redocly: 'https://github.com/Redocly.png?size=256',
@@ -97,6 +98,11 @@ const LOGOS = {
   workos: 'https://cdn.prod.website-files.com/621f54116cab10f6e9215d8b/621f549024eb2947f6f2f7f7_Favicon%20256x256.png',
 };
 
+// A wordmark that ships a tagline underneath needs a crop before the resize; the crop keeps only the mark.
+const CROPS = {
+  rea: { left: 120, top: 240, width: 800, height: 320 },
+};
+
 const USER_AGENT = 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/130 Safari/537.36';
 
 fs.mkdirSync(TARGET_DIR, { recursive: true });
@@ -114,7 +120,8 @@ for (const [id, url] of Object.entries(LOGOS)) {
     continue;
   }
   const source = Buffer.from(await response.arrayBuffer());
-  await sharp(source, { density: 300 })
+  const prepared = CROPS[id] ? await sharp(source, { density: 300 }).extract(CROPS[id]).toBuffer() : source;
+  await sharp(prepared, { density: 300 })
     .resize(SIZE, SIZE, { fit: 'contain', background: '#ffffff' })
     .flatten({ background: '#ffffff' })
     .webp({ quality: 85 })
