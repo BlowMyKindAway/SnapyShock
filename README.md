@@ -14,7 +14,7 @@
 **SnapyShock** is an AI coding workspace for desktop, web, VS Code and mobile. Start agent work, follow live diffs, run workflows on a schedule or a webhook, and keep the work going after the window closes.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/references/desktop_dark.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/BlowMyKindAway/SnapyShock/blob/main/65e07f32-c130-4564-a350-697307c89ef7.png?raw=true">
   <img src="docs/references/desktop_light.png" alt="SnapyShock Desktop Workspace">
 </picture>
 
