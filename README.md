@@ -18,6 +18,12 @@
   <img src="docs/references/desktop_light.png" alt="SnapyShock Desktop Workspace">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/BlowMyKindAway/SnapyShock/blob/main/docs/references/desktop_dark.png">
+  <img src="docs/references/desktop_light.png" alt="SnapyShock Desktop Workspace">
+</picture>
+
+
 ## Key Capabilities
 
 | Feature | Description |
