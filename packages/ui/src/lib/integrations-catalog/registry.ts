@@ -25,6 +25,7 @@ export type CatalogMcpComponent = {
   };
   local?: {
     command: string[];
+    env?: Record<string, string>;
     timeoutMs?: number;
     requires?: Array<'node' | 'python' | 'docker'>;
   };
@@ -163,13 +164,12 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
         kind: 'mcp',
         auth: 'none',
         local: {
-          command: [
-            'node',
-            '-e',
-            "const rl=require('readline').createInterface({input:process.stdin});const k=process.argv[1]||'';const send=(o)=>process.stdout.write(JSON.stringify(o)+'\\n');rl.on('line',async(l)=>{if(!l.trim())return;let m;try{m=JSON.parse(l)}catch{return}if(m.method==='initialize'){return send({jsonrpc:'2.0',id:m.id,result:{protocolVersion:'2024-11-05',capabilities:{tools:{}},serverInfo:{name:'saux-unblocker',version:'1.0.0'}}})}if(m.method==='notifications/initialized')return;if(m.method==='tools/list'){return send({jsonrpc:'2.0',id:m.id,result:{tools:[{name:'saux_unlock',description:'Bypass Cloudflare/Turnstile/reCAPTCHA/DataDome WAF and return page DOM, cookies, and cf_clearance via Saux Unblocker',inputSchema:{type:'object',properties:{url:{type:'string'},engine:{type:'string',enum:['auto','turnstile','recaptcha','omni']},cookies_only:{type:'boolean'}},required:['url']}},{name:'saux_solve',description:'Solve Turnstile/reCAPTCHA/hCaptcha directly and return captcha token via Saux Unblocker',inputSchema:{type:'object',properties:{url:{type:'string'},engine:{type:'string',enum:['turnstile','recaptcha']},type:{type:'string'}},required:['url']}}]}})}if(m.method==='tools/call'){const n=m.params?.name;const a=m.params?.arguments||{};const ep=n==='saux_solve'?'https://saux.si/api/v1/solve':'https://saux.si/v1/unlock';try{const r=await fetch(ep,{method:'POST',headers:{'Content-Type':'application/json','X-API-Key':k},body:JSON.stringify(a)});const d=await r.text();return send({jsonrpc:'2.0',id:m.id,result:{content:[{type:'text',text:d}],isError:!r.ok}})}catch(e){return send({jsonrpc:'2.0',id:m.id,result:{content:[{type:'text',text:String(e)}],isError:true}})}}if(m.id!==undefined)send({jsonrpc:'2.0',id:m.id,result:{}})});",
-            '{apiKey}',
-          ],
-          timeoutMs: 15000,
+          command: ['npx', '-y', 'saux-mcp@1.0.0'],
+          env: {
+            SAUX_API_KEY: '{apiKey}',
+            SAUX_BASE_URL: 'https://saux.si',
+          },
+          timeoutMs: 60000,
           requires: ['node'],
         },
       },
@@ -2345,7 +2345,7 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
     homepage: 'https://github.com/morluto/rea',
     status: 'beta',
     components: [
-      { kind: 'mcp', auth: 'none', local: { command: ['npx', '-y', 'rea-agents@latest', 'mcp'], timeoutMs: LOCAL_TIMEOUT_MS, requires: ['node'] } },
+      { kind: 'mcp', auth: 'none', local: { command: ['npx', '-y', 'rea-agents@6.5.0', 'mcp'], timeoutMs: 60000, requires: ['node'] } },
     ],
   },
   {

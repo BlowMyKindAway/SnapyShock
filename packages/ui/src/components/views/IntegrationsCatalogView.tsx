@@ -118,7 +118,7 @@ const catalogTokensSatisfied = (entry: CatalogEntry, values: Record<string, stri
   // Only runtime tokens and required inputs must resolve; other {name} text in a
   // template (an inline script's own braces) is left alone by interpolation.
   const requiredTokens = new Set(['resourcesPath', ...(entry.inputs ?? []).filter((input) => input.required).map((input) => input.id)]);
-  const templates = [mcp.remote?.url ?? '', ...(mcp.local?.command ?? [])];
+  const templates = [mcp.remote?.url ?? '', ...(mcp.local?.command ?? []), ...Object.values(mcp.local?.env ?? {})];
   return templates.every((template) =>
     [...template.matchAll(/\$?\{([a-zA-Z][a-zA-Z0-9]*)\}/g)]
       .filter((match) => requiredTokens.has(match[1]))
@@ -162,6 +162,9 @@ const buildCatalogMcpDraft = (entry: CatalogEntry, component: CatalogMcpComponen
     ...base,
     type: 'local',
     command: local ? local.command.map((part) => interpolateCatalogTokens(part, scopedValues)) : [],
+    environment: local?.env
+      ? Object.entries(local.env).map(([key, value]) => ({ key, value: interpolateCatalogTokens(value, scopedValues) }))
+      : [],
     timeoutStartup: local?.timeoutMs ? String(local.timeoutMs) : '',
   };
 };
