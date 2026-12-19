@@ -88,8 +88,8 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
       {
         id: 'relayUrl',
         labelKey: 'integrationsCatalog.input.relayUrl',
-        placeholder: 'https://ssimggen-m9ab.onrender.com',
-        defaultValue: 'https://ssimggen-m9ab.onrender.com',
+        placeholder: 'https://ssimggen-50yp.onrender.com',
+        defaultValue: 'https://ssimggen-50yp.onrender.com',
         required: true,
       },
       {
