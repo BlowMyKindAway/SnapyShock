@@ -191,7 +191,7 @@ async function setupWarp(): Promise<Record<string, unknown>> {
   const quotedScript = ROTATE_SCRIPT.replace(/'/g, "''");
   const quotedLog = dataDir.replace(/'/g, "''");
   writeFileSync(setupScript, [
-    `$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File '${quotedScript}' -LogDir '${quotedLog}'"`,
+    `$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \`"${quotedScript}\`" -LogDir \`"${quotedLog}\`""`,
     "$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew",
     '$user = [Security.Principal.WindowsIdentity]::GetCurrent().Name',
     "$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest",
