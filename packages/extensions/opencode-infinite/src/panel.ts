@@ -20,6 +20,12 @@ const title = el('div', 'title', 'OpenCode Infinite');
 const routePill = el('span', 'pill', 'Checking…');
 head.append(title, routePill);
 
+const urbanCard = el('div', 'card');
+const urbanLabel = el('div', 'label', 'Urban VPN route');
+const urbanEgress = el('div', 'big', '—');
+const urbanMeta = el('div', 'sub', 'Reading Urban VPN state…');
+urbanCard.append(urbanLabel, urbanEgress, urbanMeta);
+
 // --- WARP card ---
 const warpCard = el('div', 'card');
 const warpLabel = el('div', 'label', 'Automatic rotation (Cloudflare WARP)');
@@ -74,7 +80,7 @@ const outputLabel = el('div', 'label', 'Activity');
 const output = el('pre', '', 'Ready.');
 const foot = el('div', 'foot', 'Everything runs locally. Nothing is applied until a rotation runs or you press a proxy button.');
 
-root.append(banner, head, warpCard, torCard, watchCard, poolCard, outputLabel, output, foot);
+root.append(banner, head, urbanCard, warpCard, torCard, watchCard, poolCard, outputLabel, output, foot);
 
 type Status = {
   warp: { installed: boolean; state: string; taskInstalled: boolean; egressIp: string; route: string; routing: boolean };
@@ -93,6 +99,7 @@ type Status = {
     lastTest: unknown;
   };
   tor: { running: boolean; exitIp: string; proxy: string; active: boolean };
+  urban: { installed: boolean; connected: boolean; adapter: string; egressIp: string | null; active: boolean };
 };
 
 let busy = false;
@@ -143,6 +150,15 @@ function render(status: Status): void {
   const { warp, watcher, pool } = status;
   const tor = status.tor;
 
+  urbanEgress.textContent = urban.connected && urban.egressIp ? urban.egressIp : '—';
+  if (urban.connected) {
+    urbanMeta.textContent = `Adapter ${urban.adapter} is connected. OpenCode uses this IP. When a limit hits, switch to another server in the Urban VPN app.`;
+  } else if (urban.installed) {
+    urbanMeta.textContent = `Adapter ${urban.adapter} is not connected. Connect Urban VPN in its app to route OpenCode through it.`;
+  } else {
+    urbanMeta.textContent = 'Urban VPN is not installed on this machine.';
+  }
+
   torEgress.textContent = tor.exitIp === 'unknown' ? '—' : tor.exitIp;
   if (tor.active) {
     torMeta.textContent = `OpenCode is set to use Tor (${tor.proxy}). ${tor.running ? 'Tor is running.' : 'Tor is not running yet.'}`;
@@ -152,12 +168,16 @@ function render(status: Status): void {
     torMeta.textContent = `Tor is not running. Press Rotate now or Apply Tor proxy to start it.`;
   }
 
+  const urbanMode = urban.connected;
+  const warpBanner = (text: string, isError = false): void => {
+    if (!urbanMode) showBanner(text, isError);
+  };
   if (!warp.installed) {
     routePill.textContent = 'WARP missing';
     routePill.className = 'pill warn';
     egress.textContent = '—';
     warpMeta.textContent = 'Cloudflare WARP (the 1.1.1.1 app) is not installed on this machine.';
-    showBanner('Install Cloudflare WARP to rotate the exit IP automatically. Without it, use the proxy pool below.');
+    warpBanner('Install Cloudflare WARP to rotate the exit IP automatically. Without it, use the proxy pool below.');
     setupBtn.hidden = true;
     rotateBtn.hidden = true;
   } else {
@@ -168,21 +188,29 @@ function render(status: Status): void {
       routePill.textContent = 'Routing via WARP';
       routePill.className = 'pill ok';
       warpMeta.textContent = `WARP is ${warp.state} and the exit IP is routed through it. Rotations today: ${status.rotationsToday}.`;
-      if (!warp.taskInstalled) showBanner('Approve the Windows prompt once to enable automatic rotation and the Rotate now button.');
+      if (!warp.taskInstalled) warpBanner('Approve the Windows prompt once to enable automatic rotation and the Rotate now button.');
     } else if (warp.state === 'Connected') {
       routePill.textContent = 'Tunnel up, not routing';
       routePill.className = 'pill warn';
       warpMeta.textContent = 'WARP is connected but Cloudflare trace does not report warp=on. Rotate to re-register.';
-      if (warp.taskInstalled) showBanner('The tunnel is up but traffic is not using WARP. Press Rotate now.', true);
-      else showBanner('Set up WARP rotation once to fix routing automatically.');
+      if (warp.taskInstalled) warpBanner('The tunnel is up but traffic is not using WARP. Press Rotate now.', true);
+      else warpBanner('Set up WARP rotation once to fix routing automatically.');
     } else {
       routePill.textContent = 'WARP off';
       routePill.className = 'pill err';
       warpMeta.textContent = `WARP state: ${warp.state}. Egress IP is your direct connection.`;
-      if (warp.taskInstalled) showBanner('WARP is not connected. Press Rotate now to reconnect it.', true);
-      else showBanner('Set up WARP rotation once to reconnect and rotate automatically.');
+      if (warp.taskInstalled) warpBanner('WARP is not connected. Press Rotate now to reconnect it.', true);
+      else warpBanner('Set up WARP rotation once to reconnect and rotate automatically.');
     }
-    if (warp.taskInstalled) showBanner('');
+    if (warp.taskInstalled) warpBanner('');
+  }
+  if (urbanMode) {
+    routePill.textContent = 'Routing via Urban VPN';
+    routePill.className = 'pill ok';
+    egress.textContent = urban.egressIp ?? '—';
+    warpMeta.textContent = 'WARP is inactive while Urban VPN is the active route. Switch servers in the Urban VPN app instead.';
+    const lastResult = watcher.lastResult == null ? '' : String(watcher.lastResult);
+    showBanner(lastResult.startsWith('Urban VPN is active') ? lastResult : '');
   }
 
   autoCheck.checked = status.settings.autoRotate;

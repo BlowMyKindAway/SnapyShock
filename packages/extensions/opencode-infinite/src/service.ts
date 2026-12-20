@@ -38,6 +38,8 @@ const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32'
 const WARP_CLI = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Cloudflare', 'Cloudflare WARP', 'warp-cli.exe');
 const TOR_SCRIPT = path.resolve(HERE, '..', 'scripts', 'tor-rotate.ps1');
 const TOR_PROXY = 'http://127.0.0.1:8118';
+const URBAN_ADAPTER = 'UrbanVPN';
+const URBAN_SWITCH_MESSAGE = 'Urban VPN is active. Switch to another server in the Urban VPN app to get a new IP.';
 
 type Settings = { autoRotate: boolean };
 const defaultSettings: Settings = { autoRotate: true };
@@ -120,6 +122,19 @@ function runPowerShell(script: string, timeoutMs = 30000): Promise<{ code: numbe
   return run(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], timeoutMs);
 }
 
+let cachedUrban: { at: number; installed: boolean; connected: boolean } | null = null;
+
+async function urbanInfo(force = false): Promise<{ installed: boolean; connected: boolean }> {
+  if (!force && cachedUrban && Date.now() - cachedUrban.at < 10000) return cachedUrban;
+  const result = await runPowerShell(
+    `$a = Get-NetAdapter -Name '${URBAN_ADAPTER}' -ErrorAction SilentlyContinue; if ($a) { if ($a.Status -eq 'Up' -or $a.Status -eq 2) { 'up' } else { 'down' } } else { 'missing' }`,
+    8000,
+  );
+  const value = result.stdout.trim();
+  cachedUrban = { at: Date.now(), installed: value !== 'missing', connected: value === 'up' };
+  return cachedUrban;
+}
+
 let cachedWarp: { at: number; installed: boolean; state: string; task: boolean } | null = null;
 
 async function warpInfo(force = false): Promise<{ installed: boolean; state: string; task: boolean }> {
@@ -160,6 +175,7 @@ async function torInfo(): Promise<TorState> {
 
 async function rotateTor(source: 'manual' | 'auto'): Promise<Record<string, unknown>> {
   if (busy) return { rotated: false, error: `A ${busy} operation is already running.` };
+  if ((await urbanInfo()).connected) return { rotated: false, error: URBAN_SWITCH_MESSAGE };
   busy = 'tor';
   try {
     const result = await runTorScript('rotate');
@@ -184,6 +200,7 @@ const triggerTimes: number[] = [];
 
 async function rotateWarp(source: 'manual' | 'auto'): Promise<Record<string, unknown>> {
   if (busy) return { rotated: false, error: `A ${busy} operation is already running.` };
+  if ((await urbanInfo()).connected) return { rotated: false, error: URBAN_SWITCH_MESSAGE };
   if (core.loadState().currentProxy === TOR_PROXY) {
     return { rotated: false, error: 'Tor is the active route. Rotate Tor instead.' };
   }
@@ -252,7 +269,7 @@ async function setupWarp(): Promise<Record<string, unknown>> {
 
 function statusPayload(): Promise<Record<string, unknown>> {
   return (async () => {
-    const [info, trace, pool, tor] = await Promise.all([warpInfo(), traceDirect(), core.toolStatus(), torInfo()]);
+    const [info, urban, trace, pool, tor] = await Promise.all([warpInfo(), urbanInfo(), traceDirect(), core.toolStatus(), torInfo()]);
     const history = readHistory();
     const today = new Date().toISOString().slice(0, 10);
     return {
@@ -275,6 +292,13 @@ function statusPayload(): Promise<Record<string, unknown>> {
       history,
       rotationsToday: history.filter((entry) => entry.at.startsWith(today) && entry.after !== 'not-connected').length,
       pool,
+      urban: {
+        installed: urban.installed,
+        connected: urban.connected,
+        adapter: URBAN_ADAPTER,
+        egressIp: urban.connected ? trace.ip : null,
+        active: urban.connected,
+      },
       tor: { ...tor, proxy: TOR_PROXY, active: pool.currentProxy === TOR_PROXY },
       updatedAt: new Date().toISOString(),
     };
@@ -288,7 +312,7 @@ let offset = (() => {
   try { return statSync(OPENCODE_LOG).size; } catch { return 0; }
 })();
 
-function tailOnce(): void {
+async function tailOnce(): Promise<void> {
   try {
     const stat = statSync(OPENCODE_LOG);
     if (stat.size < offset) offset = 0;
@@ -297,10 +321,15 @@ function tailOnce(): void {
     const chunk = buffer.subarray(offset, Math.min(buffer.length, stat.size)).toString('utf8');
     offset = buffer.length;
     if (!LIMIT_PATTERN.test(chunk)) return;
-    const settings = readSettings();
-    if (!settings.autoRotate) return;
     const now = Date.now();
     if (now - lastTriggerAt < 2 * 60 * 1000) return;
+    if ((await urbanInfo(true)).connected) {
+      lastTriggerAt = now;
+      writeWatcher({ lastTriggerAt: new Date(now).toISOString(), lastTriggerReason: 'free usage limit in OpenCode log', lastResult: URBAN_SWITCH_MESSAGE, lastError: null });
+      return;
+    }
+    const settings = readSettings();
+    if (!settings.autoRotate) return;
     while (triggerTimes.length && now - triggerTimes[0] > 60 * 60 * 1000) triggerTimes.shift();
     if (triggerTimes.length >= 6) {
       writeWatcher({ lastSkip: 'hourly cap (6) reached', lastSkipAt: new Date(now).toISOString() });
@@ -323,7 +352,7 @@ function tailOnce(): void {
   }
 }
 
-setInterval(tailOnce, 3000).unref?.();
+setInterval(() => { void tailOnce(); }, 3000).unref?.();
 
 // --- HTTP surface ------------------------------------------------------------------
 
@@ -365,6 +394,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (route === 'POST /tor/rotate') return json(res, 200, await rotateTor('manual'));
     if (route === 'POST /tor/apply') {
+      if ((await urbanInfo()).connected) return json(res, 200, { ok: false, error: URBAN_SWITCH_MESSAGE });
       const result = await runTorScript('start');
       if (!result.ok) return json(res, 200, { ok: false, error: result.text || 'Tor did not start.' });
       const applied = await core.applyProxy(TOR_PROXY, { setUserEnv: true });

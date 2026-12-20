@@ -15,12 +15,13 @@ Nothing is applied behind your back:
 
 - **Install** only adds the MCP server. No proxy is set.
 - **`infinite_refresh_pool`** fetches the daily free-proxy lists
-  (proxifly, monosans, TheSpeedX), tests candidates live against
-  `https://opencode.ai/zen/v1/models`, and saves only the working ones.
-  The pool is cached for 6 hours and refreshed on demand.
-- **`infinite_test_proxy`** checks any proxy you give it: `200` or
-  "reachable, not rate limited" means good, `429` means that IP is throttled
-  too, timeout/connect-failed means dead.
+  (proxifly, monosans, TheSpeedX), sends a tiny free-model request through
+  each candidate to OpenCode, and saves only the proxies that get HTTP 200
+  instead of a 429 free-limit error. The pool is cached for 6 hours and
+  refreshed on demand.
+- **`infinite_test_proxy`** sends the same free-model request through any
+  proxy you give it: `200` means that IP has quota left, `429` means that
+  IP is throttled too, timeout/connect-failed means dead.
 - **`infinite_add_custom_proxy`** tests and saves your own proxy; rotation
   tries your proxies before the public pool.
 - **`infinite_change_proxy`** applies a tested proxy: it writes
@@ -48,9 +49,9 @@ Kept in `%APPDATA%/opencode/opencode-infinite/`:
 
 - Free proxies die fast and vary by the hour; the pool is retested live, and
   `infinite_refresh_pool` with `force: true` rebuilds it.
-- A proxy that answers the test endpoint without a `429` is usable for
-  rotation; it is not a guarantee for every model call, and `429` can still
-  appear later — rotate again.
+- A proxy that answers the free-model request with `200` counts as usable
+  for rotation. Public proxy IPs and datacenter VPN IPs are often already
+  throttled, so the pool can come back empty; that result is accurate.
 - Only `http://` proxies are used, over an HTTPS CONNECT tunnel, so traffic
   stays TLS-encrypted end to end. A proxy operator can still see the
   destination host and timing; treat free proxies as untrusted for anything

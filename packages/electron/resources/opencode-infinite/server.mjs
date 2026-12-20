@@ -25,7 +25,12 @@ const STORE_DIR = process.env.OPENCODE_INFINITE_STORE_DIR
 const STATE_PATH = join(STORE_DIR, 'state.json');
 const ENV_PATH = join(STORE_DIR, 'proxy.env');
 
-const DEFAULT_TARGET = 'https://opencode.ai/zen/v1/models';
+const DEFAULT_TARGET = 'https://opencode.ai/inference/openai/v1/chat/completions';
+const FREE_PROBE_BODY = JSON.stringify({
+  model: 'deepseek-v4.1-flash-free',
+  messages: [{ role: 'user', content: 'Reply with OK.' }],
+  max_tokens: 1,
+});
 const POOL_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_POOL = 300;
 
@@ -111,7 +116,7 @@ function poolAgeMs(state, now = Date.now()) {
 
 // --- one proxied HTTPS request through an HTTP CONNECT tunnel -----------------
 
-function requestViaProxy(proxyValue, targetValue, { method = 'GET', timeoutMs = 8000 } = {}) {
+function requestViaProxy(proxyValue, targetValue, { method = 'GET', body = '', timeoutMs = 12000 } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
     const done = (value) => resolve({ latencyMs: Date.now() - started, ...value });
@@ -191,16 +196,29 @@ function requestViaProxy(proxyValue, targetValue, { method = 'GET', timeoutMs = 
       });
       secure.on('secureConnect', () => {
         const path = `${target.pathname}${target.search}`;
-        secure.write(
-          `${method} ${path} HTTP/1.1\r\nHost: ${target.host}\r\nAccept: */*\r\nUser-Agent: opencode-infinite/1.0\r\nConnection: close\r\n\r\n`,
-        );
-        let body = leftover;
-        secure.on('data', (data) => { body += data.toString('latin1'); });
-        secure.on('end', () => {
-          const separator = body.indexOf('\r\n\r\n');
-          const responseHead = separator >= 0 ? body.slice(0, separator) : body;
+        const requestHeaders = [
+          `${method} ${path} HTTP/1.1`,
+          `Host: ${target.host}`,
+          'Accept: */*',
+          'User-Agent: opencode-infinite/1.0',
+        ];
+        if (body) {
+          requestHeaders.push('Content-Type: application/json', `Content-Length: ${Buffer.byteLength(body)}`);
+        }
+        requestHeaders.push('Connection: close');
+        secure.write(`${requestHeaders.join('\r\n')}\r\n\r\n${body}`);
+        let response = leftover;
+        secure.on('data', (data) => {
+          response += data.toString('latin1');
+          const separator = response.indexOf('\r\n\r\n');
+          if (separator < 0) return;
+          const responseHead = response.slice(0, separator);
           const status = Number((responseHead.match(/HTTP\/1\.[01] (\d{3})/) || [])[1]) || null;
           finish({ ok: true, status, verdict: classifyStatus(status), head: responseHead.slice(0, 300) });
+          secure.destroy();
+        });
+        secure.on('end', () => {
+          if (response.length === 0) finish({ ok: false, status: null, verdict: 'unknown', error: 'Empty response.' });
         });
       });
     });
@@ -208,18 +226,19 @@ function requestViaProxy(proxyValue, targetValue, { method = 'GET', timeoutMs = 
 }
 
 function classifyStatus(status) {
-  if (status === 429) return 'rate-limited';
   if (status === 200) return 'success';
-  if (status === 401 || status === 403 || status === 404) return 'reachable-not-rate-limited';
+  if (status === 429) return 'rate-limited';
   if (status === null) return 'unknown';
   if (status >= 500) return 'upstream-error';
-  return 'reachable';
+  return 'failed';
 }
 
 function isUsable(result) {
-  // 200 obviously; 401/403/404 mean the proxy carried the request and the far
-  // side is not throttling this IP, which is all a rotating user needs.
-  return result.ok && result.status !== 429 && result.status < 500;
+  return result.ok && result.status === 200;
+}
+
+function probe(proxyValue, timeoutMs = 12000) {
+  return requestViaProxy(proxyValue, DEFAULT_TARGET, { method: 'POST', body: FREE_PROBE_BODY, timeoutMs });
 }
 
 // --- pool building --------------------------------------------------------------
@@ -279,7 +298,7 @@ async function refreshPool({ maxCheck = 250, force = false } = {}) {
   const toCheck = ranked.slice(0, Math.max(1, Math.min(maxCheck, ranked.length)));
 
   const outcomes = await mapWithConcurrency(toCheck, 24, async (candidate) => {
-    const result = await requestViaProxy(candidate.proxy, DEFAULT_TARGET, { timeoutMs: 7000 });
+    const result = await probe(candidate.proxy, 12000);
     return { candidate, result };
   });
 
@@ -421,14 +440,13 @@ async function toolRefreshPool(args = {}) {
 
 async function toolTestProxy(args = {}) {
   const proxy = requiredProxy(args);
-  const target = typeof args.targetUrl === 'string' && args.targetUrl.trim() ? args.targetUrl.trim() : DEFAULT_TARGET;
-  const result = await requestViaProxy(proxy, target, { timeoutMs: Math.max(1000, Number(args.timeoutMs) || 8000) });
+  const result = await probe(proxy, Math.max(1000, Number(args.timeoutMs) || 12000));
   const state = loadState();
-  state.lastTest = { proxy, target, at: new Date().toISOString(), ...pick(result) };
+  state.lastTest = { proxy, target: DEFAULT_TARGET, at: new Date().toISOString(), ...pick(result) };
   saveState(state);
   return {
     proxy,
-    target,
+    target: DEFAULT_TARGET,
     ...pick(result),
     usable: isUsable(result),
     verdictText: verdictText(result),
@@ -437,22 +455,20 @@ async function toolTestProxy(args = {}) {
 
 async function toolAddCustomProxy(args = {}) {
   const proxy = requiredProxy(args);
-  const target = typeof args.targetUrl === 'string' && args.targetUrl.trim() ? args.targetUrl.trim() : DEFAULT_TARGET;
-  const result = await requestViaProxy(proxy, target, { timeoutMs: 8000 });
+  const result = await probe(proxy, 12000);
   const state = loadState();
   if (!state.customProxies.includes(proxy)) state.customProxies.push(proxy);
-  state.lastTest = { proxy, target, at: new Date().toISOString(), ...pick(result) };
+  state.lastTest = { proxy, target: DEFAULT_TARGET, at: new Date().toISOString(), ...pick(result) };
   saveState(state);
   return { proxy, saved: true, ...pick(result), usable: isUsable(result), verdictText: verdictText(result) };
 }
 
 async function toolChangeProxy(args = {}) {
-  const target = typeof args.targetUrl === 'string' && args.targetUrl.trim() ? args.targetUrl.trim() : DEFAULT_TARGET;
   let proxy = null;
   let tested = null;
   if (args.proxy !== undefined && String(args.proxy).trim() !== '') {
     proxy = requiredProxy(args);
-    tested = await requestViaProxy(proxy, target, { timeoutMs: 8000 });
+    tested = await probe(proxy, 12000);
     if (!isUsable(tested)) {
       throw new ToolError(
         `Proxy ${proxy} did not pass: ${verdictText(tested)} Refusing to apply a dead or rate-limited proxy.`,
@@ -463,7 +479,7 @@ async function toolChangeProxy(args = {}) {
     const tried = [];
     for (const entry of refreshed.state.pool) {
       if (entry.proxy === refreshed.state.currentProxy) continue;
-      const result = await requestViaProxy(entry.proxy, target, { timeoutMs: 7000 });
+      const result = await probe(entry.proxy, 12000);
       tried.push({ proxy: entry.proxy, status: result.status, verdict: result.verdict, ok: isUsable(result) });
       if (isUsable(result)) {
         proxy = entry.proxy;
@@ -490,10 +506,9 @@ async function toolChangeProxy(args = {}) {
 }
 
 async function toolAutoRotate(args = {}) {
-  const target = typeof args.targetUrl === 'string' && args.targetUrl.trim() ? args.targetUrl.trim() : DEFAULT_TARGET;
   const maxTries = Math.max(1, Math.min(60, Number(args.maxTries) || 20));
 
-  const directResult = await testDirect(target);
+  const directResult = await testDirect();
   const attempts = [{ via: 'direct (no proxy)', ...pick(directResult) }];
   if (isUsable(directResult)) {
     return {
@@ -512,7 +527,7 @@ async function toolAutoRotate(args = {}) {
 
   for (const proxy of order) {
     if (attempts.length > maxTries) break;
-    const result = await requestViaProxy(proxy, target, { timeoutMs: 7000 });
+    const result = await probe(proxy, 12000);
     attempts.push({ via: proxy, ...pick(result) });
     if (isUsable(result)) {
       const { envResult } = await applyProxy(proxy, { setUserEnv: args.setUserEnv !== false });
@@ -536,33 +551,31 @@ async function toolAutoRotate(args = {}) {
   };
 }
 
-function testDirect(targetValue) {
+function testDirect() {
   return new Promise((resolve) => {
     const started = Date.now();
-    let target;
-    try {
-      target = new URL(targetValue);
-    } catch (error) {
-      resolve({ ok: false, status: null, verdict: 'bad-url', latencyMs: 0, error: String(error?.message || error) });
-      return;
-    }
+    const target = new URL(DEFAULT_TARGET);
     const secure = tls.connect({ host: target.hostname, port: 443, servername: target.hostname });
     const timer = setTimeout(() => {
       secure.destroy();
       resolve({ ok: false, status: null, verdict: 'timeout', latencyMs: Date.now() - started, error: 'Direct connection timed out.' });
-    }, 8000);
+    }, 12000);
     secure.on('error', (error) => {
       clearTimeout(timer);
       resolve({ ok: false, status: null, verdict: 'connect-failed', latencyMs: Date.now() - started, error: String(error?.message || error) });
     });
     secure.on('secureConnect', () => {
-      secure.write(`GET ${target.pathname}${target.search} HTTP/1.1\r\nHost: ${target.host}\r\nAccept: */*\r\nUser-Agent: opencode-infinite/1.0\r\nConnection: close\r\n\r\n`);
+      secure.write(
+        `POST ${target.pathname}${target.search} HTTP/1.1\r\nHost: ${target.host}\r\nAccept: */*\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(FREE_PROBE_BODY)}\r\nUser-Agent: opencode-infinite/1.0\r\nConnection: close\r\n\r\n${FREE_PROBE_BODY}`,
+      );
       let body = '';
-      secure.on('data', (chunk) => { body += chunk.toString('latin1'); });
-      secure.on('end', () => {
+      secure.on('data', (chunk) => {
+        body += chunk.toString('latin1');
+        if (body.indexOf('\r\n\r\n') < 0) return;
         clearTimeout(timer);
         const status = Number((body.match(/HTTP\/1\.[01] (\d{3})/) || [])[1]) || null;
         resolve({ ok: true, status, verdict: classifyStatus(status), latencyMs: Date.now() - started });
+        secure.destroy();
       });
     });
   });
@@ -579,9 +592,9 @@ function pick(result) {
 }
 
 function verdictText(result) {
-  if (result.verdict === 'success') return 'Endpoint answered 200 through this proxy.';
-  if (result.verdict === 'rate-limited') return 'Endpoint answered 429 through this proxy: this IP is throttled too.';
-  if (result.verdict === 'reachable-not-rate-limited') return `Endpoint answered ${result.status} through this proxy: reachable and not rate limited (auth/404 is fine, it just is not a 429).`;
+  if (result.verdict === 'success') return 'Free model answered 200 through this proxy: this IP has free quota left.';
+  if (result.verdict === 'rate-limited') return 'Free model answered 429 through this proxy: this IP is throttled too.';
+  if (result.ok && result.status !== null) return `Free model answered ${result.status} through this proxy: this proxy is not usable for free requests.`;
   if (result.verdict === 'timeout') return 'Proxy did not answer in time.';
   if (result.verdict === 'connect-failed') return `Could not connect to the proxy: ${result.error || 'unknown error'}`;
   if (result.verdict === 'tunnel-failed') return `Proxy refused the CONNECT tunnel: ${result.error || ''}`;
@@ -608,7 +621,7 @@ const tools = [
   },
   {
     name: 'infinite_refresh_pool',
-    description: 'Fetch the daily free-proxy lists (proxifly, monosans, TheSpeedX), test candidates live against the OpenCode endpoint, and save only the working ones as the prepared pool. Nothing is applied. Cached for 6 hours unless force is true.',
+    description: 'Fetch the daily free-proxy lists (proxifly, monosans, TheSpeedX), test each candidate with a real free-model request on OpenCode, and save only the proxies that get HTTP 200 instead of a 429 free-limit error. Nothing is applied. Cached for 6 hours unless force is true.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -620,13 +633,12 @@ const tools = [
   },
   {
     name: 'infinite_test_proxy',
-    description: 'Test one proxy (yours or anyone elses) against the OpenCode endpoint: 200 or reachable-not-rate-limited means good, 429 means this IP is throttled too, timeout/connect-failed means dead. Changes nothing.',
+    description: 'Test one proxy by sending a tiny free-model request to OpenCode through it: 200 means this IP has free quota left, 429 means this IP is throttled too, timeout/connect-failed means dead. Changes nothing.',
     inputSchema: {
       type: 'object',
       properties: {
         proxy: { type: 'string', description: 'Proxy, e.g. http://1.2.3.4:8080 (the scheme may be omitted).' },
-        targetUrl: { type: 'string', description: 'Endpoint to test through the proxy. Default https://opencode.ai/zen/v1/models' },
-        timeoutMs: { type: 'integer', minimum: 1000, description: 'Per-attempt timeout. Default 8000.' },
+        timeoutMs: { type: 'integer', minimum: 1000, description: 'Per-attempt timeout. Default 12000.' },
       },
       required: ['proxy'],
       additionalProperties: false,
@@ -639,7 +651,6 @@ const tools = [
       type: 'object',
       properties: {
         proxy: { type: 'string', description: 'Proxy, e.g. http://user:pass@1.2.3.4:8080' },
-        targetUrl: { type: 'string' },
       },
       required: ['proxy'],
       additionalProperties: false,
@@ -652,7 +663,6 @@ const tools = [
       type: 'object',
       properties: {
         proxy: { type: 'string', description: 'Optional proxy to apply. Omit to take the next working pool proxy.' },
-        targetUrl: { type: 'string' },
         setUserEnv: { type: 'boolean', description: 'Write the user environment variables. Default true.' },
       },
       additionalProperties: false,
@@ -664,7 +674,6 @@ const tools = [
     inputSchema: {
       type: 'object',
       properties: {
-        targetUrl: { type: 'string' },
         maxTries: { type: 'integer', minimum: 1, maximum: 60, description: 'Max routes to try. Default 20.' },
         setUserEnv: { type: 'boolean', description: 'Default true.' },
       },
