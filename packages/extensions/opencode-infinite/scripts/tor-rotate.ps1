@@ -34,10 +34,23 @@ function Test-Port([int]$Port) {
     } catch { return $false }
 }
 
+function Get-TorProcesses {
+    return @(Get-CimInstance Win32_Process -Filter "Name = 'tor.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $torExe) } |
+        Sort-Object CreationDate)
+}
+
 function Get-TorRunning {
-    $procs = Get-CimInstance Win32_Process -Filter "Name = 'tor.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $torExe) }
-    return [bool]$procs
+    return @(Get-TorProcesses).Count -gt 0
+}
+
+function Stop-DuplicateTor {
+    $procs = @(Get-TorProcesses)
+    if ($procs.Count -gt 1) {
+        foreach ($p in $procs | Select-Object -Skip 1) {
+            Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 function Get-ExitIp {
@@ -56,6 +69,7 @@ function Get-ExitIp {
 
 function Start-Tor {
     if (-not (Test-Path -LiteralPath $torExe)) { throw "tor.exe not found at $torExe" }
+    Stop-DuplicateTor
     if (-not (Get-TorRunning)) {
         $args = @(
             '--DataDirectory', $dataDir,
@@ -96,7 +110,11 @@ function Send-NewNym {
     }
 }
 
+$mutex = New-Object System.Threading.Mutex($false, 'Local\SnapyShockTorRoute')
+$owned = $false
 try {
+    try { $owned = $mutex.WaitOne(90000) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
+    if (-not $owned) { throw 'Another Tor operation is still running' }
     switch ($Action) {
         'start' {
             $ip = Start-Tor
@@ -118,4 +136,7 @@ try {
 } catch {
     Write-Output ("error: " + $_.Exception.Message)
     exit 1
+} finally {
+    if ($owned) { $mutex.ReleaseMutex() }
+    $mutex.Dispose()
 }

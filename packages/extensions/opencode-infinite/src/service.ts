@@ -140,41 +140,39 @@ async function warpInfo(force = false): Promise<{ installed: boolean; state: str
   return cachedWarp;
 }
 
-async function torInfo(): Promise<{ running: boolean; exitIp: string }> {
-  const script = TOR_SCRIPT.replace(/'/g, "''");
-  const result = await runPowerShell(`& '${script}' -Action status`, 25000);
-  const text = result.stdout.trim();
-  const running = /running=True/.test(text);
+type TorState = { running: boolean; exitIp: string };
+
+function parseTorState(text: string): TorState {
   const match = text.match(/exit=(\S+)/);
-  return { running, exitIp: match ? match[1] : 'unknown' };
+  return { running: /running=True/.test(text), exitIp: match ? match[1] : 'unknown' };
 }
 
-async function runTorScript(action: 'start' | 'rotate'): Promise<{ ok: boolean; text: string }> {
+async function runTorScript(action: 'start' | 'rotate' | 'status'): Promise<{ ok: boolean; text: string }> {
   const script = TOR_SCRIPT.replace(/'/g, "''");
   const result = await runPowerShell(`& '${script}' -Action ${action}`, 90000);
   const text = result.stdout.trim();
   return { ok: result.code === 0 && !/^error:/i.test(text), text };
 }
 
+async function torInfo(): Promise<TorState> {
+  return parseTorState((await runTorScript('status')).text);
+}
+
 async function rotateTor(source: 'manual' | 'auto'): Promise<Record<string, unknown>> {
   if (busy) return { rotated: false, error: `A ${busy} operation is already running.` };
   busy = 'tor';
   try {
-    const before = await torInfo();
     const result = await runTorScript('rotate');
-    if (!result.ok) {
+    const pair = result.text.match(/^(\S+) -> (\S+)/);
+    if (!result.ok || !pair) {
       writeWatcher({ lastRotateAt: new Date().toISOString(), lastRotateSource: source, lastResult: 'tor rotation failed', lastError: result.text });
       return { rotated: false, error: result.text || 'Tor rotation failed.' };
     }
-    const after = await torInfo();
-    const changed = after.running && after.exitIp !== 'unknown' && after.exitIp !== before.exitIp;
-    if (changed) {
-      writeFileSync(HIST_PATH, `${new Date().toISOString().slice(0, 19).replace('T', ' ')}  ${before.exitIp} -> ${after.exitIp}\n`, { flag: 'a' });
-      writeWatcher({ lastRotateAt: new Date().toISOString(), lastRotateSource: source, lastResult: `tor new IP ${after.exitIp}`, lastError: null });
-    } else {
-      writeWatcher({ lastRotateAt: new Date().toISOString(), lastRotateSource: source, lastResult: 'tor same exit or not started', lastError: null });
-    }
-    return { rotated: changed, before: before.exitIp, after: after.exitIp, route: 'tor', source };
+    const [, before, after] = pair;
+    const changed = after !== 'unknown' && after !== before;
+    writeFileSync(HIST_PATH, `${new Date().toISOString().slice(0, 19).replace('T', ' ')}  ${before} -> ${after}\n`, { flag: 'a' });
+    writeWatcher({ lastRotateAt: new Date().toISOString(), lastRotateSource: source, lastResult: changed ? `tor new IP ${after}` : 'tor same exit', lastError: null });
+    return { rotated: changed, before, after, route: 'tor', source };
   } finally {
     busy = null;
   }
@@ -186,6 +184,9 @@ const triggerTimes: number[] = [];
 
 async function rotateWarp(source: 'manual' | 'auto'): Promise<Record<string, unknown>> {
   if (busy) return { rotated: false, error: `A ${busy} operation is already running.` };
+  if (core.loadState().currentProxy === TOR_PROXY) {
+    return { rotated: false, error: 'Tor is the active route. Rotate Tor instead.' };
+  }
   busy = 'rotate';
   try {
     const info = await warpInfo(true);
