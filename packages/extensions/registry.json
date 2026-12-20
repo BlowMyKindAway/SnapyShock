@@ -1,4 +1,25 @@
 {
   "version": 1,
-  "extensions": []
+  "extensions": [
+    {
+      "id": "snapyshock-builtin-infinite",
+      "directory": "opencode-infinite",
+      "files": [
+        "panel/index.html",
+        "scripts/warp-rotate.ps1"
+      ],
+      "build": [
+        {
+          "entry": "src/panel.ts",
+          "out": "panel/main.js",
+          "target": "browser"
+        },
+        {
+          "entry": "src/service.ts",
+          "out": "service/main.js",
+          "target": "node"
+        }
+      ]
+    }
+  ]
 }

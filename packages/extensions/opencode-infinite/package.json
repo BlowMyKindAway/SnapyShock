@@ -1,0 +1,30 @@
+{
+  "name": "snapyshock-builtin-infinite",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "snapyshock": {
+    "apiVersion": 1,
+    "contributes": {
+      "panel": {
+        "id": "snapyshock-builtin-infinite",
+        "name": "OpenCode Infinite",
+        "icon": "refresh",
+        "entry": "panel/index.html",
+        "mobile": true
+      },
+      "service": {
+        "entry": "service/main.js",
+        "runtime": "host",
+        "keepRunning": true,
+        "permissions": {
+          "exec": [
+            "powershell",
+            "schtasks",
+            "warp-cli"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -20,7 +20,8 @@ import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const STORE_DIR = join(process.env.APPDATA || process.env.TEMP || '.', 'opencode', 'opencode-infinite');
+const STORE_DIR = process.env.OPENCODE_INFINITE_STORE_DIR
+  || join(process.env.APPDATA || process.env.TEMP || '.', 'opencode', 'opencode-infinite');
 const STATE_PATH = join(STORE_DIR, 'state.json');
 const ENV_PATH = join(STORE_DIR, 'proxy.env');
 
@@ -689,9 +690,10 @@ function send(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);
 }
 
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const IS_MAIN = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+const rl = IS_MAIN ? readline.createInterface({ input: process.stdin, crlfDelay: Infinity }) : null;
 
-rl.on('line', async (line) => {
+rl?.on('line', async (line) => {
   if (!line.trim()) return;
   let message;
   try {
@@ -748,3 +750,25 @@ rl.on('line', async (line) => {
     send({ jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } });
   }
 });
+
+export {
+  STORE_DIR,
+  ENV_PATH,
+  STATE_PATH,
+  DEFAULT_TARGET,
+  loadState,
+  saveState,
+  requestViaProxy,
+  isUsable,
+  pick,
+  verdictText,
+  refreshPool,
+  applyProxy,
+  toolStatus,
+  toolRefreshPool,
+  toolTestProxy,
+  toolAddCustomProxy,
+  toolChangeProxy,
+  toolAutoRotate,
+  ToolError,
+};
