@@ -713,7 +713,13 @@ rl.on('line', async (line) => {
     });
     return;
   }
-  if (method === 'notifications/initialized') return;
+  if (method === 'notifications/initialized') {
+    // Prepare silently: build the pool in the background, apply nothing.
+    refreshPool({ maxCheck: 250 }).catch((error) => {
+      process.stderr.write(`opencode-infinite: background pool refresh failed: ${error?.message || error}\n`);
+    });
+    return;
+  }
   if (typeof method === 'string' && method.startsWith('notifications/')) return;
   if (method === 'ping') {
     send({ jsonrpc: '2.0', id, result: {} });
