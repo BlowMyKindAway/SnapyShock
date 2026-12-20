@@ -99,7 +99,7 @@ type Status = {
     lastTest: unknown;
   };
   tor: { running: boolean; exitIp: string; proxy: string; active: boolean };
-  urban: { installed: boolean; connected: boolean; adapter: string; egressIp: string | null; active: boolean };
+  urban?: { installed: boolean; connected: boolean; adapter: string; egressIp: string | null; active: boolean };
 };
 
 let busy = false;
@@ -149,6 +149,7 @@ async function request(pathName: string, body?: Record<string, unknown>): Promis
 function render(status: Status): void {
   const { warp, watcher, pool } = status;
   const tor = status.tor;
+  const urban = status.urban ?? { installed: false, connected: false, adapter: 'UrbanVPN', egressIp: null, active: false };
 
   urbanEgress.textContent = urban.connected && urban.egressIp ? urban.egressIp : '—';
   if (urban.connected) {
