@@ -36,6 +36,8 @@ const OPENCODE_LOG = path.join(homedir(), '.local', 'share', 'opencode', 'log', 
 const LIMIT_PATTERN = /Free usage limit reached|used today's free messages|QuotaExceeded/;
 const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const WARP_CLI = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Cloudflare', 'Cloudflare WARP', 'warp-cli.exe');
+const TOR_SCRIPT = path.resolve(HERE, '..', 'scripts', 'tor-rotate.ps1');
+const TOR_PROXY = 'http://127.0.0.1:8118';
 
 type Settings = { autoRotate: boolean };
 const defaultSettings: Settings = { autoRotate: true };
@@ -138,6 +140,46 @@ async function warpInfo(force = false): Promise<{ installed: boolean; state: str
   return cachedWarp;
 }
 
+async function torInfo(): Promise<{ running: boolean; exitIp: string }> {
+  const script = TOR_SCRIPT.replace(/'/g, "''");
+  const result = await runPowerShell(`& '${script}' -Action status`, 25000);
+  const text = result.stdout.trim();
+  const running = /running=True/.test(text);
+  const match = text.match(/exit=(\S+)/);
+  return { running, exitIp: match ? match[1] : 'unknown' };
+}
+
+async function runTorScript(action: 'start' | 'rotate'): Promise<{ ok: boolean; text: string }> {
+  const script = TOR_SCRIPT.replace(/'/g, "''");
+  const result = await runPowerShell(`& '${script}' -Action ${action}`, 90000);
+  const text = result.stdout.trim();
+  return { ok: result.code === 0 && !/^error:/i.test(text), text };
+}
+
+async function rotateTor(source: 'manual' | 'auto'): Promise<Record<string, unknown>> {
+  if (busy) return { rotated: false, error: `A ${busy} operation is already running.` };
+  busy = 'tor';
+  try {
+    const before = await torInfo();
+    const result = await runTorScript('rotate');
+    if (!result.ok) {
+      writeWatcher({ lastRotateAt: new Date().toISOString(), lastRotateSource: source, lastResult: 'tor rotation failed', lastError: result.text });
+      return { rotated: false, error: result.text || 'Tor rotation failed.' };
+    }
+    const after = await torInfo();
+    const changed = after.running && after.exitIp !== 'unknown' && after.exitIp !== before.exitIp;
+    if (changed) {
+      writeFileSync(HIST_PATH, `${new Date().toISOString().slice(0, 19).replace('T', ' ')}  ${before.exitIp} -> ${after.exitIp}\n`, { flag: 'a' });
+      writeWatcher({ lastRotateAt: new Date().toISOString(), lastRotateSource: source, lastResult: `tor new IP ${after.exitIp}`, lastError: null });
+    } else {
+      writeWatcher({ lastRotateAt: new Date().toISOString(), lastRotateSource: source, lastResult: 'tor same exit or not started', lastError: null });
+    }
+    return { rotated: changed, before: before.exitIp, after: after.exitIp, route: 'tor', source };
+  } finally {
+    busy = null;
+  }
+}
+
 let busy: string | null = null;
 let lastTriggerAt = 0;
 const triggerTimes: number[] = [];
@@ -209,7 +251,7 @@ async function setupWarp(): Promise<Record<string, unknown>> {
 
 function statusPayload(): Promise<Record<string, unknown>> {
   return (async () => {
-    const [info, trace, pool] = await Promise.all([warpInfo(), traceDirect(), core.toolStatus()]);
+    const [info, trace, pool, tor] = await Promise.all([warpInfo(), traceDirect(), core.toolStatus(), torInfo()]);
     const history = readHistory();
     const today = new Date().toISOString().slice(0, 10);
     return {
@@ -232,6 +274,7 @@ function statusPayload(): Promise<Record<string, unknown>> {
       history,
       rotationsToday: history.filter((entry) => entry.at.startsWith(today) && entry.after !== 'not-connected').length,
       pool,
+      tor: { ...tor, proxy: TOR_PROXY, active: pool.currentProxy === TOR_PROXY },
       updatedAt: new Date().toISOString(),
     };
   })();
@@ -265,7 +308,9 @@ function tailOnce(): void {
     lastTriggerAt = now;
     triggerTimes.push(now);
     writeWatcher({ lastTriggerAt: new Date(now).toISOString(), lastTriggerReason: 'free usage limit in OpenCode log', lastError: null });
-    void rotateWarp('auto')
+    const state = core.loadState();
+    const torRoute = state.currentProxy === TOR_PROXY;
+    void (torRoute ? rotateTor('auto') : rotateWarp('auto'))
       .then((result) => {
         if (result && typeof result === 'object' && 'error' in result && result.error) {
           writeWatcher({ lastError: String(result.error) });
@@ -312,6 +357,18 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/health') return json(res, 200, { ok: true });
     if (route === 'GET /status') return json(res, 200, await statusPayload());
     if (route === 'POST /rotate') return json(res, 200, await rotateWarp('manual'));
+    if (route === 'GET /tor/status' || route === 'POST /tor/status') return json(res, 200, { ...(await torInfo()), proxy: TOR_PROXY });
+    if (route === 'POST /tor/start') {
+      const result = await runTorScript('start');
+      return json(res, 200, { ok: result.ok, text: result.text, ...(await torInfo()), proxy: TOR_PROXY });
+    }
+    if (route === 'POST /tor/rotate') return json(res, 200, await rotateTor('manual'));
+    if (route === 'POST /tor/apply') {
+      const result = await runTorScript('start');
+      if (!result.ok) return json(res, 200, { ok: false, error: result.text || 'Tor did not start.' });
+      const applied = await core.applyProxy(TOR_PROXY, { setUserEnv: true });
+      return json(res, 200, { ok: true, proxy: TOR_PROXY, note: 'Tor proxy saved to user environment and proxy.env. Restart SnapyShock/OpenCode once.', envResult: applied.envResult });
+    }
     if (route === 'POST /setup') return json(res, 200, await setupWarp());
     if (route === 'POST /settings') {
       const body = await readBody(req);

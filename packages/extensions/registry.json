@@ -6,7 +6,8 @@
       "directory": "opencode-infinite",
       "files": [
         "panel/index.html",
-        "scripts/warp-rotate.ps1"
+        "scripts/warp-rotate.ps1",
+        "scripts/tor-rotate.ps1"
       ],
       "build": [
         {
