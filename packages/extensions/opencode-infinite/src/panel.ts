@@ -34,6 +34,17 @@ autoCheck.type = 'checkbox';
 autoLabel.append(autoCheck, document.createTextNode('Auto-rotate when OpenCode hits the free limit'));
 warpCard.append(warpLabel, egress, warpMeta, warpRow, autoLabel);
 
+// --- Tor card ---
+const torCard = el('div', 'card');
+const torLabel = el('div', 'label', 'Tor route (manual, no admin needed)');
+const torEgress = el('div', 'big', '—');
+const torMeta = el('div', 'sub', 'Reading Tor state…');
+const torRow = el('div', 'row');
+const torRotateBtn = el('button', 'primary', 'Rotate now');
+const torApplyBtn = el('button', '', 'Apply Tor proxy');
+torRow.append(torRotateBtn, torApplyBtn);
+torCard.append(torLabel, torEgress, torMeta, torRow);
+
 // --- watcher + history ---
 const watchCard = el('div', 'card');
 const watchLabel = el('div', 'label', 'Watcher');
@@ -63,7 +74,7 @@ const outputLabel = el('div', 'label', 'Activity');
 const output = el('pre', '', 'Ready.');
 const foot = el('div', 'foot', 'Everything runs locally. Nothing is applied until a rotation runs or you press a proxy button.');
 
-root.append(banner, head, warpCard, watchCard, poolCard, outputLabel, output, foot);
+root.append(banner, head, warpCard, torCard, watchCard, poolCard, outputLabel, output, foot);
 
 type Status = {
   warp: { installed: boolean; state: string; taskInstalled: boolean; egressIp: string; route: string; routing: boolean };
@@ -81,16 +92,18 @@ type Status = {
     lastRotate: unknown;
     lastTest: unknown;
   };
+  tor: { running: boolean; exitIp: string; proxy: string; active: boolean };
 };
 
 let busy = false;
 
 function setBusy(value: boolean): void {
   busy = value;
-  for (const button of [rotateBtn, setupBtn, nextBtn, poolRotateBtn, refreshBtn, testBtn, addBtn, applyBtn]) {
+  for (const button of [rotateBtn, setupBtn, torRotateBtn, torApplyBtn, nextBtn, poolRotateBtn, refreshBtn, testBtn, addBtn, applyBtn]) {
     button.disabled = value;
   }
   rotateBtn.textContent = value ? 'Working…' : 'Rotate now';
+  torRotateBtn.textContent = value ? 'Working…' : 'Rotate now';
 }
 
 function showOutput(value: unknown): void {
@@ -128,6 +141,16 @@ async function request(pathName: string, body?: Record<string, unknown>): Promis
 
 function render(status: Status): void {
   const { warp, watcher, pool } = status;
+  const tor = status.tor;
+
+  torEgress.textContent = tor.exitIp === 'unknown' ? '—' : tor.exitIp;
+  if (tor.active) {
+    torMeta.textContent = `OpenCode is set to use Tor (${tor.proxy}). ${tor.running ? 'Tor is running.' : 'Tor is not running yet.'}`;
+  } else if (tor.running) {
+    torMeta.textContent = `Tor is running at ${tor.proxy}, but the active proxy is ${pool.currentProxy ?? 'none'}. Press Apply Tor proxy to route through it.`;
+  } else {
+    torMeta.textContent = `Tor is not running. Press Rotate now or Apply Tor proxy to start it.`;
+  }
 
   if (!warp.installed) {
     routePill.textContent = 'WARP missing';
@@ -227,6 +250,8 @@ async function act(pathName: string, body: Record<string, unknown> | undefined, 
 }
 
 rotateBtn.addEventListener('click', () => { void act('/rotate', {}, 'Rotating WARP…'); });
+torRotateBtn.addEventListener('click', () => { void act('/tor/rotate', {}, 'Getting a new Tor exit IP…'); });
+torApplyBtn.addEventListener('click', () => { void act('/tor/apply', {}, 'Starting Tor and applying its proxy…'); });
 setupBtn.addEventListener('click', () => { void act('/setup', {}, 'Registering the elevated task (approve the Windows prompt)…'); });
 autoCheck.addEventListener('change', () => { void act('/settings', { autoRotate: autoCheck.checked }, 'Saving settings…'); });
 nextBtn.addEventListener('click', () => { void act('/pool/change', {}, 'Testing the next working proxy…'); });
