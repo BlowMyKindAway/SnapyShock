@@ -141,6 +141,29 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
     ],
   },
   {
+    id: 'opencode-infinite',
+    name: 'OpenCode Infinite',
+    publisher: 'SnapyShock',
+    verified: true,
+    descriptionKey: 'integrationsCatalog.entry.opencode-infinite.description',
+    detailsKey: 'integrationsCatalog.entry.opencode-infinite.details',
+    categories: ['snapyshock', 'ai'],
+    icon: 'refresh',
+    homepage: 'https://github.com/BlowMyKindAway/SnappyShock',
+    status: 'beta',
+    components: [
+      {
+        kind: 'mcp',
+        auth: 'none',
+        local: {
+          command: ['node', '{resourcesPath}/opencode-infinite/server.mjs'],
+          timeoutMs: LOCAL_TIMEOUT_MS,
+          requires: ['node'],
+        },
+      },
+    ],
+  },
+  {
     id: 'saux-unblocker',
     name: 'Saux Unblocker',
     publisher: 'Saux',
@@ -2546,7 +2569,7 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
   },
 ];
 
-export const CATALOG_FEATURED_IDS: readonly string[] = ['windows-desktop', 'linear', 'github', 'atlassian', 'figma', 'supabase', 'cloudflare'];
+export const CATALOG_FEATURED_IDS: readonly string[] = ['windows-desktop', 'opencode-infinite', 'linear', 'github', 'atlassian', 'figma', 'supabase', 'cloudflare'];
 
 export const CATALOG_CATEGORY_ORDER: readonly CatalogCategory[] = ['product', 'snapyshock', 'code', 'design', 'cloud', 'data', 'quality', 'ai', 'other'];
 

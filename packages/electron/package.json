@@ -138,6 +138,10 @@
       {
         "from": "resources/windows-desktop-mcp",
         "to": "windows-desktop-mcp"
+      },
+      {
+        "from": "resources/opencode-infinite",
+        "to": "opencode-infinite"
       }
     ],
     "afterPack": "scripts/after-pack.cjs",
