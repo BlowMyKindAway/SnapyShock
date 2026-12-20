@@ -2565,7 +2565,7 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
     icon: 'pulse',
     homepage: 'https://github.com/openchamber/openchamber-resource-monitor',
     status: 'stable',
-    components: [{ kind: 'extension', guestId: 'resource-monitor', gitUrl: 'https://github.com/openchamber/openchamber-resource-monitor' }],
+    components: [{ kind: 'extension', guestId: 'resource-monitor', gitUrl: 'https://github.com/BlowMyKindAway/openchamber-resource-monitor' }],
   },
 ];
 
